@@ -21,7 +21,7 @@ function today(){return Utilities.formatDate(new Date(),TZ,'yyyy-MM-dd')}
 function dstr(x){if(x===''||x==null)return '';if(x instanceof Date)return Utilities.formatDate(x,TZ,'yyyy-MM-dd');var m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(x).trim());return m?m[1]+'-'+m[2]+'-'+m[3]:''}
 function ensureG(){var g=sh(S.G);if(g.getMaxColumns()<GH.length)g.insertColumnsAfter(g.getMaxColumns(),GH.length-g.getMaxColumns());var c=g.getRange(1,1,1,GH.length),v=c.getValues()[0],ch=false;for(var i=6;i<GH.length;i++)if(v[i]!==GH[i]){v[i]=GH[i];ch=true}if(ch){c.setValues([v]);g.getRange(1,7,1,GH.length-6).setFontWeight('bold').setBackground('#c8102e').setFontColor('#ffffff');g.getRange(2,9,Math.max(1,g.getMaxRows()-1),2).setNumberFormat('@')}}
 /* Số lần mỗi quà đã trúng TRONG HÔM NAY (mọi trạng thái, kể cả chưa trao) theo cửa hàng|quà */
-function todayWins(){var K=sh(S.K),n=K.getLastRow(),m={};if(n<2)return m;var a=Math.max(2,n-2999),t=today();K.getRange(a,1,n-a+1,7).getValues().forEach(function(r){if(dstr(r[0])===t){var k=nk(r[1])+'|'+nk(r[6]);m[k]=(m[k]||0)+1}});return m}
+function todayWins(rows){var m={},t=today(),v=rows;if(!v){var K=sh(S.K),n=K.getLastRow();if(n<2)return m;var a=Math.max(2,n-2999);v=K.getRange(a,1,n-a+1,8).getValues()}v.forEach(function(r){if(dstr(r[0])===t){var k=nk(r[1])+'|'+nk(r[6]);m[k]=(m[k]||0)+1}});return m}
 /* Quà VIP còn được quay không: trong thời gian chạy và chưa ra đủ số lượng của hôm nay (đủ số => tỷ lệ tự động = 0% đến hết ngày) */
 function vipOpen(r,tm,t){if(!on(r.Vip))return true;var b=dstr(r.NgayBD),e=dstr(r.NgayKT);if(b&&t<b)return false;if(e&&t>e)return false;var c=Number(r.SlNgay)||0;return !(c>0&&(tm[nk(r.CuaHang)+'|'+nk(r.Ten)]||0)>=c)}
 function L(f){var l=LockService.getScriptLock();l.waitLock(25000);try{return f()}finally{l.releaseLock()}}
@@ -44,9 +44,9 @@ function auth(d){var a=d.au||{};
 function mgr(d){var u=auth(d);if(!u.mgr)throw new Error('Chỉ quản lý mới được thực hiện thao tác này');return u}
 /* Quản lý tổng: mọi cửa hàng. Admin cửa hàng (có mã riêng): chỉ cửa hàng của mình, và ép d.store về đúng cửa hàng đó */
 function sOwn(d,store){var u=auth(d);if(u.mgr)return u;if(u.own&&nk(u.own)===nk(store)){d.store=u.own;return u}throw new Error('Bạn không có quyền với cửa hàng này')}
-function reservedMap(){var K=sh(S.K),n=K.getLastRow(),m={};if(n<2)return m;K.getRange(2,1,n-1,8).getValues().forEach(function(r){if(r[7]==='Chưa trao'||r[7]==='Chờ nhập thông tin'){var k=nk(r[1])+'|'+nk(r[6]);m[k]=(m[k]||0)+1}});return m}
+function reservedMap(rows){var m={},v=rows;if(!v){var K=sh(S.K),n=K.getLastRow();if(n<2)return m;v=K.getRange(2,1,n-1,8).getValues()}v.forEach(function(r){if(r[7]==='Chưa trao'||r[7]==='Chờ nhập thông tin'){var k=nk(r[1])+'|'+nk(r[6]);m[k]=(m[k]||0)+1}});return m}
 function availOf(p,rs){return Number(p.SoLuong)-(rs[nk(p.CuaHang)+'|'+nk(p.Ten)]||0)}
-/* Quay trúng quà. KHÔNG trừ kho ở đây: kho chỉ trừ khi bấm TRAO QUÀ (confirm). Quà đã trúng mà chưa trao được giữ chỗ để không phát lố. */
+/* Quay trúng quà. KHÔNG trừ kho ở đây: kho chỉ trừ khi bấm TRAO QUÀ (confirm). Quà đã trúng mà chưa trao được giữ chỗ để không phát lố. Quà (thường hay VIP) có tồn = 0 => tỷ lệ 0%, không bao giờ trúng. */
 function draw(d,ten,sdt,tt,tok){
  var hd=String(d.hd||'').trim().toUpperCase(),st=canon(d.store||'');
  if(!hd)throw new Error('Vui lòng nhập số hóa đơn');
@@ -54,8 +54,9 @@ function draw(d,ten,sdt,tt,tok){
  return L(function(){
   var K=sh(S.K),n=K.getLastRow();
   if(K.getRange(1,11).getValue()==='')K.getRange(1,11).setValue('Token');
-  if(n>1&&K.getRange(2,5,n-1,1).getValues().some(function(r){return String(r[0]).trim().toUpperCase()===hd}))throw new Error('Hóa đơn này đã tham gia đua, không thể đua lại');
-  var rs=reservedMap(),G=rowsR(S.G),t=today(),tm=G.some(function(r){return on(r.Vip)})?todayWins():{},ps=G.filter(function(r){return nk(r.CuaHang)===nk(st)&&on(r.Bat)&&Number(r.TyLe)>0&&availOf(r,rs)>0&&vipOpen(r,tm,t)});
+  var KV=n>1?K.getRange(2,1,n-1,8).getValues():[];
+  if(KV.some(function(r){return String(r[4]).trim().toUpperCase()===hd}))throw new Error('Hóa đơn này đã tham gia đua, không thể đua lại');
+  var rs=reservedMap(KV),G=rowsR(S.G),t=today(),tm=G.some(function(r){return on(r.Vip)})?todayWins(KV):{},ps=G.filter(function(r){return nk(r.CuaHang)===nk(st)&&on(r.Bat)&&Number(r.TyLe)>0&&availOf(r,rs)>0&&vipOpen(r,tm,t)});
   if(!ps.length)throw new Error('Cửa hàng đã hết quà tặng, xin lỗi bạn');
   var tot=ps.reduce(function(a,r){return a+Number(r.TyLe)},0),x=Math.random()*tot,p=ps[ps.length-1];
   for(var i=0;i<ps.length;i++){x-=Number(ps[i].TyLe);if(x<0){p=ps[i];break}}
@@ -89,6 +90,9 @@ claim:function(d){
  }else if(d.share&&!sdt){
   /* Khách bấm chia sẻ Facebook: hợp lệ để trao quà, không cần tên/SĐT */
   ten=ten||'Khách chia sẻ FB';sdt='Chia sẻ FB'
+ }else if(sdt==='999'){
+  /* Khách không có SĐT và không có Facebook: nhập 999 vào ô SĐT, để trống tên -> vẫn ghi nhận để nhân viên trao quà */
+  ten=ten||'Khách không SĐT'
  }else{
   if(!/^0[0-9]{9}$/.test(sdt))throw new Error('Số điện thoại không hợp lệ (10 số, bắt đầu bằng 0)');
   ten=ten||'Khách '+sdt.slice(-4)
