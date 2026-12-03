@@ -118,4 +118,27 @@ T('9. Đua hàng loạt bằng số hóa đơn bịa có thể vét sạch quà 
   let n=0;for(let i=0;i<500;i++){if(!race(e,'CH1','FAKE'+i).err)n++}
   ok(n===120,'chỉ cần '+n+' lượt với số hóa đơn bịa là cửa hàng hết sạch 120 quà; hệ thống không có kiểm tra số tiền/định dạng hóa đơn')});
 
+T('10. Công tắc quà VIP toàn hệ thống: TẮT → mọi cửa hàng VIP = 0%, BẬT lại → ra bình thường',()=>{
+  const e=mkEnv();['CH1','CH2'].forEach(s=>{e.setStore(s);e.addPrize(s,'Ly nhựa',50,1e6);e.addPrize(s,'Bánh ổ size 12',50,1e6,{vip:true})});e.reset();
+  const vipWins=(st,tag)=>{let n=0;for(let i=0;i<300;i++){if(race(e,st,tag+i).ten==='Bánh ổ size 12')n++}return n};
+  ok(mgrAll(e).cfg.VipOn===true,'chưa có khóa VipOn → mặc định BẬT (adminAll.cfg.VipOn = true)');
+  ok(vipWins('CH1','A')>50,'đang BẬT: quà VIP ra bình thường ở CH1');
+  e.API.saveCfg({k:'VipOn',v:false,au:{}});
+  ok(mgrAll(e).cfg.VipOn===false,'sau khi TẮT: adminAll.cfg.VipOn = false');
+  ok(vipWins('CH1','B')===0&&vipWins('CH2','C')===0,'đang TẮT: 600 lượt ở CẢ 2 cửa hàng, quà VIP = 0 lần');
+  const pub=e.API.pub({});
+  ok(pub.prizes['CH1'].length===1&&pub.prizes['CH1'][0].ten==='Ly nhựa','pub: quà quay được chỉ còn quà thường');
+  ok(pub.show['CH1'].length===2,'pub.show: cọp VIP vẫn hiện trên đường đua (nhưng không trúng)');
+  const ch1=mgrAll(e).prizes.find(p=>p.store==='CH1'&&p.vip);ok(ch1.sl===1e6&&ch1.bat===true,'cấu hình từng quà VIP (kho, bật) giữ nguyên khi tắt');
+  e.API.saveCfg({k:'VipOn',v:true,au:{}});
+  ok(vipWins('CH2','D')>50,'BẬT lại: quà VIP ra lại bình thường');
+  let bad;try{e.API.saveCfg({k:'KhongCo',v:1,au:{}});bad='NO'}catch(x){bad=x.message}
+  ok(/Khóa không hợp lệ/.test(bad),'khóa lạ vẫn bị chặn');
+  const E2=mkEnv();E2.setStore('CH3');E2.addPrize('CH3','Bánh ổ size 12',50,5,{vip:true});E2.reset();
+  const r=race(E2,'CH3','V1');claim(E2,'V1',r.tok);
+  E2.API.saveCfg({k:'VipOn',v:false,au:{}});
+  E2.API.confirm({r:2,hd:'V1',au:{},nv:'NV'});
+  ok(E2.API.adminAll({}).prizes[0].given===1,'VIP đã trúng trước khi tắt vẫn TRAO QUÀ được bình thường');
+  ok(/hết quà/.test(race(E2,'CH3','V2').err||''),'cửa hàng chỉ có quà VIP + đang TẮT → báo hết quà')});
+
 console.log('\nTỔNG KẾT: '+pass+' đạt, '+fail+' không đạt');process.exit(fail?1:0);
