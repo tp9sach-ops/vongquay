@@ -65,7 +65,7 @@ T('2. Hết kho: không phát lố, phần còn lại tự chia lại, hết s�
   ok(i===sum,'tổng lượt ra quà = tổng kho ('+sum+'), lượt thứ '+(sum+1)+' bị từ chối');
   ok(PRIZES.every((p,k)=>cnt[p]===S[k]),'mỗi giải ra đúng bằng số lượng kho, không giải nào ra lố');
   ok(/hết quà/.test(last||''),'khi hết hàng báo: "'+last+'"');
-  const pub=e.API.pub({});ok(!(pub.prizes['CH1']&&pub.prizes['CH1'].length),'pub: cửa hàng không còn quà quay được');ok(pub.show['CH1']&&pub.show['CH1'].length===6,'pub.show: vẫn dựng đủ 6 cọp trên đường đua')});
+  const pub=e.API.pub({});ok(pub.prizes['CH1']&&pub.prizes['CH1'].length===6,'pub: cửa hàng hết quà VẪN liệt kê đủ 6 quà (khách vào được trang), việc chặn nằm ở lúc đua');ok(pub.show['CH1']&&pub.show['CH1'].length===6,'pub.show: vẫn dựng đủ 6 cọp trên đường đua')});
 
 T('3. Quà tắt / tỷ lệ 0 không bao giờ trúng',()=>{
   const e=mkEnv();e.setStore('CH1');e.addPrize('CH1','Ly nhựa',10,1e6);e.addPrize('CH1','Gấu bông',10,100,{bat:false});e.addPrize('CH1','Móc khóa',0,100);e.reset();
@@ -127,7 +127,7 @@ T('10. Công tắc quà VIP toàn hệ thống: TẮT → mọi cửa hàng VIP 
   ok(mgrAll(e).cfg.VipOn===false,'sau khi TẮT: adminAll.cfg.VipOn = false');
   ok(vipWins('CH1','B')===0&&vipWins('CH2','C')===0,'đang TẮT: 600 lượt ở CẢ 2 cửa hàng, quà VIP = 0 lần');
   const pub=e.API.pub({});
-  ok(pub.prizes['CH1'].length===1&&pub.prizes['CH1'][0].ten==='Ly nhựa','pub: quà quay được chỉ còn quà thường');
+  ok(pub.prizes['CH1'].length===2,'pub: vẫn liệt kê cả 2 quà (cửa hàng vẫn vào đua được), nhưng đua chỉ ra quà thường (đã kiểm ở trên)');
   ok(pub.show['CH1'].length===2,'pub.show: cọp VIP vẫn hiện trên đường đua (nhưng không trúng)');
   const ch1=mgrAll(e).prizes.find(p=>p.store==='CH1'&&p.vip);ok(ch1.sl===1e6&&ch1.bat===true,'cấu hình từng quà VIP (kho, bật) giữ nguyên khi tắt');
   e.API.saveCfg({k:'VipOn',v:true,au:{}});

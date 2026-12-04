@@ -19,7 +19,12 @@ function stores(){return allSt().filter(function(s){return s.bat}).map(function(
 var GH=['ID','CuaHang','Ten','TyLe','SoLuong','Bat','Vip','SlNgay','NgayBD','NgayKT','SlBanDau'],TZ='Asia/Ho_Chi_Minh';
 function today(){return Utilities.formatDate(new Date(),TZ,'yyyy-MM-dd')}
 function dstr(x){if(x===''||x==null)return '';if(x instanceof Date)return Utilities.formatDate(x,TZ,'yyyy-MM-dd');var m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(x).trim());return m?m[1]+'-'+m[2]+'-'+m[3]:''}
-function ensureG(){var g=sh(S.G);if(g.getMaxColumns()<GH.length)g.insertColumnsAfter(g.getMaxColumns(),GH.length-g.getMaxColumns());var c=g.getRange(1,1,1,GH.length),v=c.getValues()[0],ch=false;for(var i=6;i<GH.length;i++)if(v[i]!==GH[i]){v[i]=GH[i];ch=true}if(ch){c.setValues([v]);g.getRange(1,7,1,GH.length-6).setFontWeight('bold').setBackground('#c8102e').setFontColor('#ffffff');g.getRange(2,9,Math.max(1,g.getMaxRows()-1),2).setNumberFormat('@')}}
+/* Sửa mã quà (ID) trống hoặc trùng trong cùng cửa hàng: nếu không, bấm Lưu ở dòng thứ 2 trở đi sẽ ghi nhầm dòng 1. */
+function newId(){return 'g'+Utilities.getUuid().replace(/-/g,'').slice(0,7)}
+function fixIds(){var g=sh(S.G),n=g.getLastRow();if(n<2)return;var v=g.getRange(2,1,n-1,2).getValues(),seen={},ch=false;
+ for(var i=0;i<v.length;i++){var id=String(v[i][0]==null?'':v[i][0]).trim(),st=String(v[i][1]==null?'':v[i][1]);if(!id&&!st)continue;var k=st+'|'+id;if(!id||seen[k]){id=newId();k=st+'|'+id;ch=true}seen[k]=1;v[i][0]=id}
+ if(ch){g.getRange(2,1,v.length,1).setNumberFormat('@').setValues(v.map(function(r){return[r[0]]}));bumpPub()}}
+function ensureG(){var g=sh(S.G);if(g.getMaxColumns()<GH.length)g.insertColumnsAfter(g.getMaxColumns(),GH.length-g.getMaxColumns());var c=g.getRange(1,1,1,GH.length),v=c.getValues()[0],ch=false;for(var i=6;i<GH.length;i++)if(v[i]!==GH[i]){v[i]=GH[i];ch=true}if(ch){c.setValues([v]);g.getRange(1,7,1,GH.length-6).setFontWeight('bold').setBackground('#c8102e').setFontColor('#ffffff');g.getRange(2,9,Math.max(1,g.getMaxRows()-1),2).setNumberFormat('@')}fixIds()}
 /* Số lần mỗi quà đã trúng TRONG HÔM NAY (mọi trạng thái, kể cả chưa trao) theo cửa hàng|quà */
 function todayWins(rows){var m={},t=today(),v=rows;if(!v){var K=sh(S.K),n=K.getLastRow();if(n<2)return m;var a=Math.max(2,n-2999);v=K.getRange(a,1,n-a+1,8).getValues()}v.forEach(function(r){if(dstr(r[0])===t){var k=nk(r[1])+'|'+nk(r[6]);m[k]=(m[k]||0)+1}});return m}
 /* Quà VIP còn được quay không: trong thời gian chạy và chưa ra đủ số lượng của hôm nay (đủ số => tỷ lệ tự động = 0% đến hết ngày) */
@@ -69,8 +74,8 @@ function draw(d,ten,sdt,tt,tok){
  })
 }
 var API={
-/* pub: prizes = quà còn quay được (để báo hết quà / khóa cửa hàng); show = MỌI quà đang bật kể cả hết kho hoặc tỷ lệ 0% (để game vẫn dựng cọp trên đường đua). Quà hết không bao giờ trúng vì draw() chỉ chọn trong quà còn kho. */
-pub:function(d){var st=stores(),c=cfg(),im=imgs(),p=cg('pb_'+ver(),function(){var by={},sw={},rs=reservedMap(),G=rowsR(S.G),t=today(),tm=G.some(function(r){return on(r.Vip)})?todayWins():{};G.forEach(function(r){var cn=canon(r.CuaHang);if(!cn||!on(r.Bat))return;(sw[cn]=sw[cn]||[]).push({id:String(r.ID),ten:r.Ten});if(Number(r.TyLe)<=0||availOf(r,rs)<=0||!vipOpen(r,tm,t))return;(by[cn]=by[cn]||[]).push({id:String(r.ID),ten:r.Ten})});return{by:by,sw:sw}},20);return{cfg:{TieuDe:c.TieuDe,MinTien:Number(c.MinTien||0),Logo:im.Logo,Nen:im.Nen},stores:st,prizes:p.by,show:p.sw,imgs:qimg()}},
+/* pub: prizes = MỌI quà đang bật (kể cả hết kho / tỷ lệ 0%) để cửa hàng vẫn vào đua được; quà hết có tỷ lệ 0% nên không bao giờ trúng (draw() chỉ chọn quà còn kho). Nếu TẤT CẢ quà đều hết thì lúc bấm đua máy chủ báo 'hết quà' và KHÔNG tính hóa đơn. show = MỌI quà đang bật kể cả hết kho hoặc tỷ lệ 0% (để game vẫn dựng cọp trên đường đua). Quà hết không bao giờ trúng vì draw() chỉ chọn trong quà còn kho. */
+pub:function(d){var st=stores(),c=cfg(),im=imgs(),p=cg('pb_'+ver(),function(){var by={},sw={},rs=reservedMap(),G=rowsR(S.G),t=today(),tm=G.some(function(r){return on(r.Vip)})?todayWins():{};G.forEach(function(r){var cn=canon(r.CuaHang);if(!cn||!on(r.Bat))return;(sw[cn]=sw[cn]||[]).push({id:String(r.ID),ten:r.Ten});(by[cn]=by[cn]||[]).push({id:String(r.ID),ten:r.Ten})});return{by:by,sw:sw}},20);return{cfg:{TieuDe:c.TieuDe,MinTien:Number(c.MinTien||0),Logo:im.Logo,Nen:im.Nen},stores:st,prizes:p.by,show:p.sw,imgs:qimg()}},
 /* Cách cũ (vòng quay): gửi đủ tên + SĐT + hóa đơn ngay lúc quay */
 spin:function(d){
  var ten=String(d.ten||'').trim(),sdt=String(d.sdt||'').replace(/[^0-9]/g,'');
@@ -123,7 +128,7 @@ adminAll:function(d){var u=auth(d);if(!u.mgr&&!u.own)throw new Error('Không có
  /* thống kê lượt đua: trúng (mọi trạng thái), đã trao, trúng hôm nay theo quà; số lượt + ngày đầu tiên theo cửa hàng */
  if(n>1)K.getRange(2,1,n-1,8).getValues().forEach(function(r){var dd=dstr(r[0]),s=nk(r[1]),k=s+'|'+nk(r[6]);w[k]=(w[k]||0)+1;if(r[7]==='Đã trao')g[k]=(g[k]||0)+1;if(dd===t)td[k]=(td[k]||0)+1;var o=sn[s]||(sn[s]={n:0,d0:'',nt:0});o.n++;if(dd&&(!o.d0||dd<o.d0))o.d0=dd;if(dd===t)o.nt++});
  return{v:2,today:t,cfg:{TieuDe:c.TieuDe,MinTien:Number(c.MinTien||0),VipOn:vipOn()},stores:allSt().filter(function(s){return ok(s.ten)}).map(function(s){var o=sn[nk(s.ten)]||{n:0,d0:'',nt:0};return{ten:s.ten,bat:s.bat,n:o.n,d0:o.d0,nt:o.nt}}),prizes:rowsR(S.G).filter(function(r){return ok(r.CuaHang)}).map(function(r){var k=nk(r.CuaHang)+'|'+nk(r.Ten);return{id:String(r.ID),store:r.CuaHang,ten:r.Ten,tyle:Number(r.TyLe),sl:Number(r.SoLuong),bat:on(r.Bat),vip:on(r.Vip),sln:Number(r.SlNgay)||0,bd:dstr(r.NgayBD),kt:dstr(r.NgayKT),sb:Number(r.SlBanDau)||0,won:w[k]||0,given:g[k]||0,td:td[k]||0}}),imgs:qimg()}},
-savePrize:function(d){sOwn(d,d.store);var ten=String(d.ten||'').trim();if(!ten)throw new Error('Vui lòng nhập tên quà');return L(function(){ensureG();var f=d.id?rowsR(S.G).filter(function(r){return String(r.ID)===String(d.id)&&r.CuaHang===d.store})[0]:null,id=f?String(f.ID):Utilities.getUuid().slice(0,8),has=function(k){return d[k]!==undefined&&d[k]!==null},
+savePrize:function(d){sOwn(d,d.store);var ten=String(d.ten||'').trim();if(!ten)throw new Error('Vui lòng nhập tên quà');return L(function(){ensureG();var f=d.id?rowsR(S.G).filter(function(r){return String(r.ID)===String(d.id)&&r.CuaHang===d.store})[0]:null,id=f?String(f.ID):newId(),has=function(k){return d[k]!==undefined&&d[k]!==null},
  vip=has('vip')?!!d.vip:(f?on(f.Vip):false),
  sln=has('slNgay')?Math.max(0,Math.floor(Number(d.slNgay)||0)):(f?Number(f.SlNgay)||0:0),
  bd=has('ngayBD')?dstr(d.ngayBD):(f?dstr(f.NgayBD):''),
