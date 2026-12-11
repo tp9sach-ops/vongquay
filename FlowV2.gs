@@ -1,4 +1,5 @@
-/* FlowV2.gs - luồng ĐUA TRƯỚC, NHẬP HÓA ĐƠN SAU cho Đua Cọp (repo luutru).
+/* FlowV2.gs v53 - luồng ĐUA TRƯỚC, NHẬP HÓA ĐƠN SAU cho Đua Cọp (repo luutru).
+   v53: ĐUA XONG LÀ GHI LƯỢT NGAY ('Chưa trao') -> trang admin có nút TRAO QUÀ liền. Số hóa đơn (bill) và chia sẻ FB / tên + SĐT (claim) chỉ BỔ SUNG thông tin vào đúng lượt đó (tìm theo token), trao rồi vẫn bổ sung được.
    Thêm vào Apps Script thành 1 TỆP MỚI tên FlowV2 (nằm dưới Code.gs), giữ nguyên Code.gs, rồi Triển khai phiên bản mới. */
 var pubTruocV2=API.pub;
 API.pub=function(d){var r=pubTruocV2(d);r.hdSau=true;return r};
@@ -14,7 +15,23 @@ API.racetry=function(d){
  CC.put('r_'+tok,JSON.stringify({st:st,id:String(p.ID),ten:p.Ten}),21600);
  return{id:String(p.ID),ten:p.Ten,tok:tok}
 };
-/* Nhập hóa đơn sau khi đua: kiểm trùng hóa đơn, kiểm quà còn không, rồi mới ghi lượt đua */
+/* v53: đua xong (khách đã thấy quà) -> ghi lượt NGAY, trạng thái 'Chưa trao', giữ chỗ kho. Gọi lại nhiều lần vẫn chỉ 1 dòng (theo token). */
+API.raced=function(d){
+ var tok=String(d.tok||'');if(!tok)throw new Error('Thiếu thông tin lượt đua');
+ return L(function(){
+  var K=sh(S.K),n=K.getLastRow();
+  if(K.getRange(1,11).getValue()==='')K.getRange(1,11).setValue('Token');
+  var KV=n>1?K.getRange(2,1,n-1,11).getValues():[];
+  if(KV.some(function(r){return String(r[10])===tok}))return{ok:1};
+  var c=CC.get('r_'+tok);if(!c)throw new Error('Lượt đua đã quá hạn, vui lòng đua lại');
+  var w=JSON.parse(c),rs=reservedMap(KV),G=rowsR(S.G),t=today(),p=G.filter(function(r){return nk(r.CuaHang)===nk(w.st)&&String(r.ID)===w.id})[0];
+  if(!p||availOf(p,rs)<=0||!vipOpen(p,on(p.Vip)?todayWins(KV):{},t))throw new Error('Quà này vừa hết, xin lỗi bạn. Vui lòng đua lại');
+  K.getRange(n+1,3,1,3).setNumberFormat('@');
+  K.appendRow([new Date(),w.st,'Khách chưa nhập thông tin','','','',w.ten,'Chưa trao','','',tok]);
+  bumpPub();return{ok:1}
+ })
+};
+/* Nhập số hóa đơn: GHI VÀO ĐÚNG LƯỢT đã ghi lúc đua (theo token). Chưa có lượt (mạng lỗi lúc đua xong) thì ghi mới như cũ. */
 API.bill=function(d){
  var hd=String(d.hd||'').trim().toUpperCase(),tok=String(d.tok||'');
  if(!hd)throw new Error('Vui lòng nhập số hóa đơn');
@@ -22,39 +39,48 @@ API.bill=function(d){
  return L(function(){
   var K=sh(S.K),n=K.getLastRow(),nvc=nvCode(),isNv=!!nvc&&nk(hd)===nvc;
   if(K.getRange(1,11).getValue()==='')K.getRange(1,11).setValue('Token');
-  var KV=n>1?K.getRange(2,1,n-1,11).getValues():[];
-  /* gửi lại do mất mạng: lượt này đã ghi rồi thì coi như xong */
-  var mine=KV.filter(function(r){return String(r[10])===tok})[0];
-  if(mine){if(String(mine[4]).trim().toUpperCase()===hd)return mine[7]==='Chờ nhập thông tin'?1:{trao:1};throw new Error('Lượt đua này đã nhập hóa đơn khác')}
+  var KV=n>1?K.getRange(2,1,n-1,11).getValues():[],i=-1;
+  for(var j=KV.length-1;j>=0;j--)if(String(KV[j][10])===tok){i=j;break}
+  var dup=function(){return !isNv&&KV.some(function(r,k){return k!==i&&String(r[4]).trim().toUpperCase()===hd})};
+  if(i>=0){
+   var old=String(KV[i][4]).trim().toUpperCase();
+   if(old===hd)return{trao:1};
+   if(old)throw new Error('Lượt đua này đã nhập hóa đơn khác');
+   if(dup())throw new Error('Hóa đơn này đã tham gia đua, vui lòng kiểm tra lại số hóa đơn');
+   K.getRange(i+2,5,1,2).setNumberFormat('@').setValues([[hd,isNv?'NV':'']]);
+   if(KV[i][7]==='Chờ nhập thông tin')K.getRange(i+2,8).setValue('Chưa trao');
+   bumpPub();return{trao:1}
+  }
   var c=CC.get('r_'+tok);if(!c)throw new Error('Lượt đua đã quá hạn, vui lòng đua lại');
   var w=JSON.parse(c);
-  if(!isNv&&KV.some(function(r){return String(r[4]).trim().toUpperCase()===hd}))throw new Error('Hóa đơn này đã tham gia đua, vui lòng kiểm tra lại số hóa đơn');
+  if(dup())throw new Error('Hóa đơn này đã tham gia đua, vui lòng kiểm tra lại số hóa đơn');
   var rs=reservedMap(KV),G=rowsR(S.G),t=today(),p=G.filter(function(r){return nk(r.CuaHang)===nk(w.st)&&String(r.ID)===w.id})[0];
   if(!p||availOf(p,rs)<=0||!vipOpen(p,on(p.Vip)?todayWins(KV):{},t))throw new Error('Quà này vừa hết, xin lỗi bạn. Vui lòng đua lại');
-  K.getRange(n+1,4,1,2).setNumberFormat('@');
-  /* ghi thẳng 'Chưa trao': nhân viên bấm TRAO QUÀ được ngay, khách không cần chia sẻ */
-  K.appendRow([new Date(),w.st,'Khách không SĐT','999',hd,isNv?'NV':'',w.ten,'Chưa trao','','',tok]);
-  CC.remove('r_'+tok);bumpPub();return{trao:1}
+  K.getRange(n+1,3,1,3).setNumberFormat('@');
+  K.appendRow([new Date(),w.st,'Khách chưa nhập thông tin','',hd,isNv?'NV':'',w.ten,'Chưa trao','','',tok]);
+  bumpPub();return{trao:1}
  })
 };
-/* v52: NHÂN VIÊN TRAO QUÀ NGAY TRÊN MÀN HÌNH KHÁCH (không cần admin, không cần khách chia sẻ/nhập SĐT).
-   Nhân viên nhập MÃ NHÂN VIÊN (Sheet CauHinh: Khoa=MaNV). Tìm lượt theo token + số hóa đơn, trừ kho 1, ghi 'Đã trao'. */
-API.nvtrao=function(d){
- var hd=String(d.hd||'').trim().toUpperCase(),tok=String(d.tok||''),ma=nk(String(d.ma||'')),nvc=nvCode();
- if(!nvc)throw new Error('Chưa cài mã nhân viên (sheet CauHinh, dòng MaNV). Vui lòng trao trên trang admin');
- if(!ma||ma!==nvc)throw new Error('Mã nhân viên không đúng');
- if(!tok||!hd)throw new Error('Thiếu thông tin lượt đua');
+/* Chia sẻ FB / nhập tên + SĐT: BỔ SUNG thông tin khách vào lượt (theo token), không đổi trạng thái trao (trao rồi vẫn cập nhật được). */
+var claimTruocV2=API.claim;
+API.claim=function(d){
+ var tok=String(d.tok||''),ten=String(d.ten||'').trim(),sdt=String(d.sdt||'').replace(/[^0-9]/g,'');
+ if(!tok)throw new Error('Thiếu thông tin lượt đua');
+ if(d.fbt)return claimTruocV2(d);/* đăng nhập FB (không còn dùng) giữ cách cũ */
+ if(d.share&&!sdt){ten=ten||'Khách chia sẻ FB';sdt='Chia sẻ FB'}
+ else if(sdt==='999'){ten=ten||'Khách không SĐT'}
+ else{if(!/^0[0-9]{9}$/.test(sdt))throw new Error('Số điện thoại không hợp lệ (10 số, bắt đầu bằng 0)');ten=ten||'Khách '+sdt.slice(-4)}
  return L(function(){
   var K=sh(S.K),n=K.getLastRow();if(n<2)throw new Error('Không tìm thấy lượt đua');
   var v=K.getRange(2,1,n-1,11).getValues(),i=-1;
-  for(var j=v.length-1;j>=0;j--)if(String(v[j][10])===tok&&String(v[j][4]).trim().toUpperCase()===hd){i=j;break}
+  for(var j=v.length-1;j>=0;j--)if(String(v[j][10])===tok){i=j;break}
   if(i<0)throw new Error('Không tìm thấy lượt đua của hóa đơn này');
-  if(v[i][7]==='Đã trao')return{da:1,qua:v[i][6]};
-  var g=rowsR(S.G).filter(function(x){return nk(x.CuaHang)===nk(v[i][1])&&nk(x.Ten)===nk(v[i][6])})[0];
-  if(!g||Number(g.SoLuong)<1)throw new Error('Kho quà này đã hết, hãy bổ sung số lượng trước khi trao');
-  sh(S.G).getRange(g._r,5).setValue(Number(g.SoLuong)-1);
-  if(!String(v[i][2]))K.getRange(i+2,3,1,2).setNumberFormat('@').setValues([['Khách không SĐT','999']]);
-  K.getRange(i+2,8,1,3).setValues([['Đã trao','NV tại quầy (màn hình khách)',new Date()]]);
-  bump();return{ok:1,qua:v[i][6]}
+  var cur=String(v[i][3]);
+  /* đã có SĐT thật thì chia sẻ / 999 không ghi đè; SĐT thật thì luôn ghi */
+  var real=/^0[0-9]{9}$/.test(sdt),curReal=/^0[0-9]{9}$/.test(cur)||/^FB:/.test(cur);
+  if(real||!curReal){
+   if(!(sdt==='999'&&cur==='Chia sẻ FB'))K.getRange(i+2,3,1,2).setNumberFormat('@').setValues([[ten,sdt]])}
+  if(v[i][7]==='Chờ nhập thông tin')K.getRange(i+2,8).setValue('Chưa trao');
+  bumpPub();return{qua:v[i][6],ch:v[i][1]}
  })
 };
