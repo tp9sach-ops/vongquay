@@ -3,7 +3,7 @@
    Thêm vào Apps Script thành 1 TỆP MỚI tên FlowV2 (nằm dưới Code.gs), giữ nguyên Code.gs, rồi Triển khai phiên bản mới. */
 /* v54: đua xong -> admin thấy quà ngay ở trạng thái 'Chờ nhập thông tin' (chưa có nút); khách nhập hóa đơn + XÁC NHẬN -> 'Chưa trao' -> hiện nút TRAO QUÀ. */
 var pubTruocV2=API.pub;
-API.pub=function(d){var r=pubTruocV2(d);r.hdSau=true;r.ghiNgay=54;return r};
+API.pub=function(d){var r=pubTruocV2(d);r.hdSau=true;r.ghiNgay=55;return r};
 /* Đua trước, nhập hóa đơn sau: bốc quà nhưng CHƯA ghi sheet, chưa giữ kho; nhớ kết quả 6 giờ theo token */
 API.racetry=function(d){
  var st=canon(d.store||'');if(!st)throw new Error('Cửa hàng không hợp lệ');
@@ -46,7 +46,7 @@ API.bill=function(d){
   if(i>=0){
    var old=String(KV[i][4]).trim().toUpperCase();
    if(old===hd)return{trao:1};
-   if(old)throw new Error('Lượt đua này đã nhập hóa đơn khác');
+   if(old){if(String(K.getRange(i+2,14).getValue()||''))return{trao:1};throw new Error('Lượt đua này đã nhập hóa đơn khác')}
    if(dup())throw new Error('Hóa đơn này đã tham gia đua, vui lòng kiểm tra lại số hóa đơn');
    K.getRange(i+2,5,1,2).setNumberFormat('@').setValues([[hd,isNv?'NV':'']]);
    if(KV[i][7]==='Chờ nhập thông tin')K.getRange(i+2,8).setValue('Chưa trao');
@@ -84,4 +84,36 @@ API.claim=function(d){
   if(v[i][7]==='Chờ nhập thông tin')K.getRange(i+2,8).setValue('Chưa trao');
   bumpPub();return{qua:v[i][6],ch:v[i][1]}
  })
+};
+
+/* v55: admin sửa / bổ sung số hóa đơn cho một lượt trong lịch sử (kể cả đã trao). Mỗi lần sửa ghi vết vào cột N (ai, lúc nào, số cũ -> số mới). */
+API.suaHd=function(d){
+ var u=auth(d),hd=String(d.hd||'').trim().toUpperCase(),old=String(d.old||'').trim().toUpperCase();
+ if(!hd)throw new Error('Vui lòng nhập số hóa đơn');
+ if(hd.length>40)throw new Error('Số hóa đơn quá dài');
+ return L(function(){
+  var K=sh(S.K),n=K.getLastRow(),r=Number(d.r);
+  if(!(r>1&&r<=n))throw new Error('Không tìm thấy dòng đua');
+  if(K.getMaxColumns()<14)K.insertColumnsAfter(K.getMaxColumns(),14-K.getMaxColumns());
+  if(K.getRange(1,14).getValue()==='')K.getRange(1,14).setValue('SuaHoaDon');
+  var v=K.getRange(r,1,1,14).getValues()[0];
+  if(u.stores.indexOf(v[1])<0)throw new Error('Bạn không có quyền với cửa hàng này');
+  if(String(v[4]).trim().toUpperCase()!==old||String(v[6])!==String(d.qua))throw new Error('Lượt này vừa thay đổi, bấm Làm mới rồi sửa lại');
+  if(hd===old)return{ok:1};
+  var nvc=nvCode(),isNv=!!nvc&&nk(hd)===nvc;
+  if(!isNv&&K.getRange(2,5,n-1,1).getValues().some(function(x,k){return k!==r-2&&String(x[0]).trim().toUpperCase()===hd}))throw new Error('Số hóa đơn '+hd+' đã có ở lượt khác');
+  K.getRange(r,5,1,2).setNumberFormat('@').setValues([[hd,isNv?'NV':'']]);
+  if(v[7]==='Chờ nhập thông tin')K.getRange(r,8).setValue('Chưa trao');
+  var log=Utilities.formatDate(new Date(),TZ,'dd/MM HH:mm')+' '+u.ten+': '+(old||'(trống)')+' → '+hd;
+  K.getRange(r,14).setNumberFormat('@').setValue((v[13]?v[13]+' | ':'')+log);
+  bumpPub();return{ok:1}
+ })
+};
+var histTruocV55=API.hist;
+API.hist=function(d){
+ var out=histTruocV55(d),K=sh(S.K),n=K.getLastRow();
+ if(!out.length||K.getMaxColumns()<14)return out;
+ var logs=K.getRange(1,14,n,1).getValues();
+ out.forEach(function(o){var x=logs[o.r-1]&&logs[o.r-1][0];if(x)o.sua=String(x)});
+ return out
 };
