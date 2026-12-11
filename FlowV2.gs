@@ -25,14 +25,15 @@ API.bill=function(d){
   var KV=n>1?K.getRange(2,1,n-1,11).getValues():[];
   /* gửi lại do mất mạng: lượt này đã ghi rồi thì coi như xong */
   var mine=KV.filter(function(r){return String(r[10])===tok})[0];
-  if(mine){if(String(mine[4]).trim().toUpperCase()===hd)return 1;throw new Error('Lượt đua này đã nhập hóa đơn khác')}
+  if(mine){if(String(mine[4]).trim().toUpperCase()===hd)return mine[7]==='Chờ nhập thông tin'?1:{trao:1};throw new Error('Lượt đua này đã nhập hóa đơn khác')}
   var c=CC.get('r_'+tok);if(!c)throw new Error('Lượt đua đã quá hạn, vui lòng đua lại');
   var w=JSON.parse(c);
   if(!isNv&&KV.some(function(r){return String(r[4]).trim().toUpperCase()===hd}))throw new Error('Hóa đơn này đã tham gia đua, vui lòng kiểm tra lại số hóa đơn');
   var rs=reservedMap(KV),G=rowsR(S.G),t=today(),p=G.filter(function(r){return nk(r.CuaHang)===nk(w.st)&&String(r.ID)===w.id})[0];
   if(!p||availOf(p,rs)<=0||!vipOpen(p,on(p.Vip)?todayWins(KV):{},t))throw new Error('Quà này vừa hết, xin lỗi bạn. Vui lòng đua lại');
   K.getRange(n+1,4,1,2).setNumberFormat('@');
-  K.appendRow([new Date(),w.st,'','',hd,isNv?'NV':'',w.ten,'Chờ nhập thông tin','','',tok]);
-  CC.remove('r_'+tok);bumpPub();return 1
+  /* ghi thẳng 'Chưa trao': nhân viên bấm TRAO QUÀ được ngay, khách không cần chia sẻ */
+  K.appendRow([new Date(),w.st,'Khách không SĐT','999',hd,isNv?'NV':'',w.ten,'Chưa trao','','',tok]);
+  CC.remove('r_'+tok);bumpPub();return{trao:1}
  })
 };
