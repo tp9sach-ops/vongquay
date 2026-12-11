@@ -1,8 +1,9 @@
 /* FlowV2.gs v53 - luồng ĐUA TRƯỚC, NHẬP HÓA ĐƠN SAU cho Đua Cọp (repo luutru).
    v53: ĐUA XONG LÀ GHI LƯỢT NGAY ('Chưa trao') -> trang admin có nút TRAO QUÀ liền. Số hóa đơn (bill) và chia sẻ FB / tên + SĐT (claim) chỉ BỔ SUNG thông tin vào đúng lượt đó (tìm theo token), trao rồi vẫn bổ sung được.
    Thêm vào Apps Script thành 1 TỆP MỚI tên FlowV2 (nằm dưới Code.gs), giữ nguyên Code.gs, rồi Triển khai phiên bản mới. */
+/* v54: đua xong -> admin thấy quà ngay ở trạng thái 'Chờ nhập thông tin' (chưa có nút); khách nhập hóa đơn + XÁC NHẬN -> 'Chưa trao' -> hiện nút TRAO QUÀ. */
 var pubTruocV2=API.pub;
-API.pub=function(d){var r=pubTruocV2(d);r.hdSau=true;return r};
+API.pub=function(d){var r=pubTruocV2(d);r.hdSau=true;r.ghiNgay=54;return r};
 /* Đua trước, nhập hóa đơn sau: bốc quà nhưng CHƯA ghi sheet, chưa giữ kho; nhớ kết quả 6 giờ theo token */
 API.racetry=function(d){
  var st=canon(d.store||'');if(!st)throw new Error('Cửa hàng không hợp lệ');
@@ -27,7 +28,7 @@ API.raced=function(d){
   var w=JSON.parse(c),rs=reservedMap(KV),G=rowsR(S.G),t=today(),p=G.filter(function(r){return nk(r.CuaHang)===nk(w.st)&&String(r.ID)===w.id})[0];
   if(!p||availOf(p,rs)<=0||!vipOpen(p,on(p.Vip)?todayWins(KV):{},t))throw new Error('Quà này vừa hết, xin lỗi bạn. Vui lòng đua lại');
   K.getRange(n+1,3,1,3).setNumberFormat('@');
-  K.appendRow([new Date(),w.st,'Khách chưa nhập thông tin','','','',w.ten,'Chưa trao','','',tok]);
+  K.appendRow([new Date(),w.st,'Khách chưa nhập thông tin','','','',w.ten,'Chờ nhập thông tin','','',tok]);
   bumpPub();return{ok:1}
  })
 };
