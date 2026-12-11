@@ -26,11 +26,13 @@ function fixIds(){var g=sh(S.G),n=g.getLastRow();if(n<2)return;var v=g.getRange(
  if(ch){g.getRange(2,1,v.length,1).setNumberFormat('@').setValues(v.map(function(r){return[r[0]]}));bumpPub()}}
 function ensureG(){var g=sh(S.G);if(g.getMaxColumns()<GH.length)g.insertColumnsAfter(g.getMaxColumns(),GH.length-g.getMaxColumns());var c=g.getRange(1,1,1,GH.length),v=c.getValues()[0],ch=false;for(var i=6;i<GH.length;i++)if(v[i]!==GH[i]){v[i]=GH[i];ch=true}if(ch){c.setValues([v]);g.getRange(1,7,1,GH.length-6).setFontWeight('bold').setBackground('#c8102e').setFontColor('#ffffff');g.getRange(2,9,Math.max(1,g.getMaxRows()-1),2).setNumberFormat('@')}fixIds()}
 /* Số lần mỗi quà đã trúng TRONG HÔM NAY (mọi trạng thái, kể cả chưa trao) theo cửa hàng|quà */
-function todayWins(rows){var m={},t=today(),v=rows;if(!v){var K=sh(S.K),n=K.getLastRow();if(n<2)return m;var a=Math.max(2,n-2999);v=K.getRange(a,1,n-a+1,8).getValues()}v.forEach(function(r){if(dstr(r[0])===t){var k=nk(r[1])+'|'+nk(r[6]);m[k]=(m[k]||0)+1}});return m}
+function todayWins(rows){var m={},t=today(),v=rows;if(!v){var K=sh(S.K),n=K.getLastRow();if(n<2)return m;var a=Math.max(2,n-2999);v=K.getRange(a,1,n-a+1,8).getValues()}v.forEach(function(r){if(dstr(r[0])===t&&r[5]!=='NV'){var k=nk(r[1])+'|'+nk(r[6]);m[k]=(m[k]||0)+1}});return m}
 /* Quà VIP còn được quay không: trong thời gian chạy và chưa ra đủ số lượng của hôm nay (đủ số => tỷ lệ tự động = 0% đến hết ngày) */
 /* Công tắc quà VIP toàn hệ thống (CauHinh: VipOn). Chưa có dòng này = BẬT. TẮT = mọi quà VIP ở MỌI cửa hàng có tỷ lệ 0% (không trúng được) */
 function vipOn(){var v=cfg().VipOn;return v===undefined||v===null||v===''||on(v)}
 function vipOpen(r,tm,t){if(!on(r.Vip))return true;if(!vipOn())return false;var b=dstr(r.NgayBD),e=dstr(r.NgayKT);if(b&&t<b)return false;if(e&&t>e)return false;var c=Number(r.SlNgay)||0;return !(c>0&&(tm[nk(r.CuaHang)+'|'+nk(r.Ten)]||0)>=c)}
+/* MÃ NHÂN VIÊN (bảo mật): đặt ở sheet CauHinh, dòng Khoa=MaNV, GiaTri=<mã>. Nhập mã này vào ô Số hóa đơn => được đua, KHÔNG kiểm trùng, đua nhiều lần. Lượt thử ghi cột SoTien='NV' và KHÔNG giữ chỗ kho, KHÔNG tính giới hạn quà VIP/ngày. Mã không được trả về cho khách. Chưa có dòng MaNV = tính năng tắt. */
+function nvCode(){var f=rowsR(S.H).filter(function(r){return r.Khoa==='MaNV'})[0];return f?nk(f.GiaTri):''}
 function L(f){var l=LockService.getScriptLock();l.waitLock(25000);try{return f()}finally{l.releaseLock()}}
 function setup(){
  var T={Admin:['SDT','Ten','Quyen','CuaHang'],CuaHang:['Ten','Bat'],GiaiThuong:['ID','CuaHang','Ten','TyLe','SoLuong','Bat','Vip','SlNgay','NgayBD','NgayKT','SlBanDau'],KhachQuay:['ThoiGian','CuaHang','Ten','SDT','SoHoaDon','SoTien','Qua','TrangThai','NguoiXacNhan','ThoiGianXacNhan','Token','FbUid','FbTen'],CauHinh:['Khoa','GiaTri'],AnhQua:['Ten','Anh']};
@@ -51,7 +53,7 @@ function auth(d){var a=d.au||{};
 function mgr(d){var u=auth(d);if(!u.mgr)throw new Error('Chỉ quản lý mới được thực hiện thao tác này');return u}
 /* Quản lý tổng: mọi cửa hàng. Admin cửa hàng (có mã riêng): chỉ cửa hàng của mình, và ép d.store về đúng cửa hàng đó */
 function sOwn(d,store){var u=auth(d);if(u.mgr)return u;if(u.own&&nk(u.own)===nk(store)){d.store=u.own;return u}throw new Error('Bạn không có quyền với cửa hàng này')}
-function reservedMap(rows){var m={},v=rows;if(!v){var K=sh(S.K),n=K.getLastRow();if(n<2)return m;v=K.getRange(2,1,n-1,8).getValues()}v.forEach(function(r){if(r[7]==='Chưa trao'||r[7]==='Chờ nhập thông tin'){var k=nk(r[1])+'|'+nk(r[6]);m[k]=(m[k]||0)+1}});return m}
+function reservedMap(rows){var m={},v=rows;if(!v){var K=sh(S.K),n=K.getLastRow();if(n<2)return m;v=K.getRange(2,1,n-1,8).getValues()}v.forEach(function(r){if((r[7]==='Chưa trao'||r[7]==='Chờ nhập thông tin')&&r[5]!=='NV'){var k=nk(r[1])+'|'+nk(r[6]);m[k]=(m[k]||0)+1}});return m}
 function availOf(p,rs){return Number(p.SoLuong)-(rs[nk(p.CuaHang)+'|'+nk(p.Ten)]||0)}
 /* Quay trúng quà. KHÔNG trừ kho ở đây: kho chỉ trừ khi bấm TRAO QUÀ (confirm). Quà đã trúng mà chưa trao được giữ chỗ để không phát lố. Quà (thường hay VIP) có tồn = 0 => tỷ lệ 0%, không bao giờ trúng. */
 function draw(d,ten,sdt,tt,tok){
@@ -59,16 +61,16 @@ function draw(d,ten,sdt,tt,tok){
  if(!hd)throw new Error('Vui lòng nhập số hóa đơn');
  if(!st)throw new Error('Cửa hàng không hợp lệ');
  return L(function(){
-  var K=sh(S.K),n=K.getLastRow();
+  var K=sh(S.K),n=K.getLastRow(),nvc=nvCode(),isNv=!!nvc&&nk(hd)===nvc;
   if(K.getRange(1,11).getValue()==='')K.getRange(1,11).setValue('Token');
   var KV=n>1?K.getRange(2,1,n-1,8).getValues():[];
-  if(KV.some(function(r){return String(r[4]).trim().toUpperCase()===hd}))throw new Error('Hóa đơn này đã tham gia đua, không thể đua lại');
+  if(!isNv&&KV.some(function(r){return String(r[4]).trim().toUpperCase()===hd}))throw new Error('Hóa đơn này đã tham gia đua, không thể đua lại');
   var rs=reservedMap(KV),G=rowsR(S.G),t=today(),tm=G.some(function(r){return on(r.Vip)})?todayWins(KV):{},ps=G.filter(function(r){return nk(r.CuaHang)===nk(st)&&on(r.Bat)&&Number(r.TyLe)>0&&availOf(r,rs)>0&&vipOpen(r,tm,t)});
   if(!ps.length)throw new Error('Cửa hàng đã hết quà tặng, xin lỗi bạn');
   var tot=ps.reduce(function(a,r){return a+Number(r.TyLe)},0),x=Math.random()*tot,p=ps[ps.length-1];
   for(var i=0;i<ps.length;i++){x-=Number(ps[i].TyLe);if(x<0){p=ps[i];break}}
   K.getRange(n+1,4,1,2).setNumberFormat('@');
-  K.appendRow([new Date(),st,ten,sdt,hd,'',p.Ten,tt,'','',tok]);
+  K.appendRow([new Date(),st,ten,sdt,hd,isNv?'NV':'',p.Ten,tt,'','',tok]);
   bumpPub();
   return{id:String(p.ID),ten:p.Ten,tok:tok}
  })
@@ -142,7 +144,7 @@ delPrize:function(d){sOwn(d,d.store);return L(function(){var f=rowsR(S.G).filter
 saveImg:function(d){mgr(d);var t=String(d.ten||'').trim(),v=String(d.v||'');if(!t)throw new Error('Thiếu tên quà');if(v.length>45000)throw new Error('Ảnh quá lớn');return L(function(){var f=rowsR(S.Q).filter(function(r){return r.Ten===t})[0];if(f)sh(S.Q).getRange(f._r,2).setValue(v);else sh(S.Q).appendRow([t,v]);CC.remove('qimg');return 1})},
 saveStore:function(d){mgr(d);var t=String(d.ten||'').trim();if(!t)throw new Error('Vui lòng nhập tên cửa hàng');return L(function(){var f=rowsR(S.C).filter(function(r){return r.Ten===t})[0];if(f)sh(S.C).getRange(f._r,2).setValue(d.toggle?!on(f.Bat):!!d.bat);else sh(S.C).appendRow([t,true]);bump();return 1})},
 saveCfg:function(d){mgr(d);if(['TieuDe','MinTien','Logo','Nen','VipOn'].indexOf(d.k)<0)throw new Error('Khóa không hợp lệ');var val=d.k==='VipOn'?on(d.v):d.v;return L(function(){var f=rowsR(S.H).filter(function(r){return r.Khoa===d.k})[0];if(f)sh(S.H).getRange(f._r,2).setValue(val);else sh(S.H).appendRow([d.k,val]);bump();return 1})},
-hist:function(d){var u=auth(d),K=sh(S.K),n=K.getLastRow();if(n<2)return[];var a=Math.max(2,n-1499),v=K.getRange(a,1,n-a+1,10).getValues(),out=[];v.forEach(function(r,i){if(u.stores.indexOf(r[1])<0)return;out.push({r:a+i,t:Utilities.formatDate(new Date(r[0]),'Asia/Ho_Chi_Minh','dd/MM/yyyy HH:mm'),ch:r[1],ten:r[2],sdt:String(r[3]),hd:String(r[4]),qua:r[6],tt:r[7],ng:r[8]})});return out.reverse().slice(0,500)},
+hist:function(d){var u=auth(d),K=sh(S.K),n=K.getLastRow();if(n<2)return[];var a=Math.max(2,n-1499),v=K.getRange(a,1,n-a+1,10).getValues(),out=[];v.forEach(function(r,i){if(u.stores.indexOf(r[1])<0)return;out.push({r:a+i,t:Utilities.formatDate(new Date(r[0]),'Asia/Ho_Chi_Minh','dd/MM/yyyy HH:mm'),ch:r[1],ten:r[2],sdt:String(r[3]),hd:String(r[4]),qua:r[6],tt:r[7],ng:r[8],tst:r[5]==='NV'})});return out.reverse().slice(0,500)},
 confirm:function(d){var u=auth(d);return L(function(){var K=sh(S.K),r=Number(d.r);if(!(r>1&&r<=K.getLastRow()))throw new Error('Không tìm thấy dòng đua');var v=K.getRange(r,1,1,10).getValues()[0];if(String(v[4])!==String(d.hd))throw new Error('Không tìm thấy dòng đua');if(u.stores.indexOf(v[1])<0)throw new Error('Bạn không có quyền với cửa hàng này');if(v[7]==='Đã trao')throw new Error('Quà này đã được trao rồi');var man=!!d.manual&&v[7]==='Chờ nhập thông tin';if(v[7]!=='Chưa trao'&&!man)throw new Error('Khách chưa nhập thông tin nhận quà, chưa thể trao');if(man&&String(d.nv||'').trim().length<2)throw new Error('Vui lòng nhập tên nhân viên xác nhận');
  var g=rowsR(S.G).filter(function(x){return nk(x.CuaHang)===nk(v[1])&&nk(x.Ten)===nk(v[6])})[0];
  if(!g||Number(g.SoLuong)<1)throw new Error('Kho quà này đã hết, hãy bổ sung số lượng trước khi trao');
