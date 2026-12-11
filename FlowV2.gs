@@ -37,3 +37,24 @@ API.bill=function(d){
   CC.remove('r_'+tok);bumpPub();return{trao:1}
  })
 };
+/* v52: NHÂN VIÊN TRAO QUÀ NGAY TRÊN MÀN HÌNH KHÁCH (không cần admin, không cần khách chia sẻ/nhập SĐT).
+   Nhân viên nhập MÃ NHÂN VIÊN (Sheet CauHinh: Khoa=MaNV). Tìm lượt theo token + số hóa đơn, trừ kho 1, ghi 'Đã trao'. */
+API.nvtrao=function(d){
+ var hd=String(d.hd||'').trim().toUpperCase(),tok=String(d.tok||''),ma=nk(String(d.ma||'')),nvc=nvCode();
+ if(!nvc)throw new Error('Chưa cài mã nhân viên (sheet CauHinh, dòng MaNV). Vui lòng trao trên trang admin');
+ if(!ma||ma!==nvc)throw new Error('Mã nhân viên không đúng');
+ if(!tok||!hd)throw new Error('Thiếu thông tin lượt đua');
+ return L(function(){
+  var K=sh(S.K),n=K.getLastRow();if(n<2)throw new Error('Không tìm thấy lượt đua');
+  var v=K.getRange(2,1,n-1,11).getValues(),i=-1;
+  for(var j=v.length-1;j>=0;j--)if(String(v[j][10])===tok&&String(v[j][4]).trim().toUpperCase()===hd){i=j;break}
+  if(i<0)throw new Error('Không tìm thấy lượt đua của hóa đơn này');
+  if(v[i][7]==='Đã trao')return{da:1,qua:v[i][6]};
+  var g=rowsR(S.G).filter(function(x){return nk(x.CuaHang)===nk(v[i][1])&&nk(x.Ten)===nk(v[i][6])})[0];
+  if(!g||Number(g.SoLuong)<1)throw new Error('Kho quà này đã hết, hãy bổ sung số lượng trước khi trao');
+  sh(S.G).getRange(g._r,5).setValue(Number(g.SoLuong)-1);
+  if(!String(v[i][2]))K.getRange(i+2,3,1,2).setNumberFormat('@').setValues([['Khách không SĐT','999']]);
+  K.getRange(i+2,8,1,3).setValues([['Đã trao','NV tại quầy (màn hình khách)',new Date()]]);
+  bump();return{ok:1,qua:v[i][6]}
+ })
+};
