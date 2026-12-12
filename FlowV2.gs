@@ -117,3 +117,55 @@ API.hist=function(d){
  out.forEach(function(o){var x=logs[o.r-1]&&logs[o.r-1][0];if(x)o.sua=String(x)});
  return out
 };
+
+/* v56: QUẢN LÝ TỔNG xóa / thêm lịch sử quay, bắt buộc mật khẩu (mặc định 9898; đổi bằng dòng CauHinh: Khoa=MatKhauXoa).
+   Mật khẩu được kiểm Ở MÁY CHỦ. Lượt bị xóa KHÔNG mất: chuyển sang sheet 'LuotDaXoa' (ai xóa, lúc nào, lý do + toàn bộ dòng cũ) để đối soát.
+   Xóa lượt KHÔNG hoàn kho (kho chỉ đổi khi TRAO QUÀ); xóa lượt chưa trao thì nhả suất giữ chỗ. Lượt thêm tay ở trạng thái 'Chưa trao': bấm TRAO QUÀ vẫn trừ tồn như thường. */
+function matKhauXoa(){var f=rowsR(S.H).filter(function(r){return r.Khoa==='MatKhauXoa'})[0];return f&&String(f.GiaTri).trim()?String(f.GiaTri).trim():'9898'}
+function kiemMk(d){if(String(d.pw||'')!==matKhauXoa())throw new Error('Sai mật khẩu')}
+function shXoa(){
+ var ss=SpreadsheetApp.getActive(),s=ss.getSheetByName('LuotDaXoa');
+ if(!s){s=ss.insertSheet('LuotDaXoa');s.appendRow(['ThoiGianXoa','NguoiXoa','LyDo','ThoiGian','CuaHang','Ten','SDT','SoHoaDon','SoTien','Qua','TrangThai','NguoiXacNhan','ThoiGianXacNhan','Token','SuaHoaDon'])}
+ return s
+}
+function fmtT(x){try{return Utilities.formatDate(new Date(x),TZ,'dd/MM/yyyy HH:mm')}catch(e){return String(x||'')}}
+API.xoaLuot=function(d){
+ var u=mgr(d);kiemMk(d);
+ return L(function(){
+  var K=sh(S.K),n=K.getLastRow(),r=Number(d.r);
+  if(!(r>1&&r<=n))throw new Error('Không tìm thấy dòng đua, bấm Làm mới rồi thử lại');
+  var v=K.getRange(r,1,1,14).getValues()[0];
+  if(String(v[4]).trim().toUpperCase()!==String(d.hd||'').trim().toUpperCase()||String(v[6])!==String(d.qua))throw new Error('Lượt này vừa thay đổi, bấm Làm mới rồi thử lại');
+  var X=shXoa();
+  X.appendRow([new Date(),u.ten,String(d.ly||'').trim().slice(0,200),fmtT(v[0]),v[1],v[2],String(v[3]),String(v[4]),v[5],v[6],v[7],v[8],v[9]?fmtT(v[9]):'',v[10],v[13]]);
+  K.deleteRow(r);
+  bumpPub();return{ok:1}
+ })
+};
+API.themLuot=function(d){
+ var u=mgr(d);kiemMk(d);
+ var st=canon(d.store||''),hd=String(d.hd||'').trim().toUpperCase(),qua=String(d.qua||'').trim();
+ if(!st)throw new Error('Vui lòng chọn cửa hàng');
+ if(!qua)throw new Error('Vui lòng chọn quà');
+ if(!hd)throw new Error('Vui lòng nhập mã hóa đơn');
+ if(hd.length>40)throw new Error('Mã hóa đơn quá dài');
+ return L(function(){
+  var K=sh(S.K),n=K.getLastRow(),nvc=nvCode(),isNv=!!nvc&&nk(hd)===nvc;
+  var p=rowsR(S.G).filter(function(g){return nk(g.CuaHang)===nk(st)&&nk(g.Ten)===nk(qua)})[0];
+  if(!p)throw new Error('Cửa hàng này không có quà đã chọn');
+  if(Number(p.SoLuong)<1)throw new Error('Kho quà này đã hết, hãy bổ sung số lượng trước');
+  if(!isNv&&n>1&&K.getRange(2,5,n-1,1).getValues().some(function(x){return String(x[0]).trim().toUpperCase()===hd}))throw new Error('Số hóa đơn '+hd+' đã có ở lượt khác');
+  if(K.getRange(1,11).getValue()==='')K.getRange(1,11).setValue('Token');
+  if(K.getMaxColumns()<14)K.insertColumnsAfter(K.getMaxColumns(),14-K.getMaxColumns());
+  if(K.getRange(1,14).getValue()==='')K.getRange(1,14).setValue('SuaHoaDon');
+  K.getRange(n+1,3,1,3).setNumberFormat('@');
+  K.appendRow([new Date(),st,'Quản lý thêm tay','',hd,isNv?'NV':'',p.Ten,'Chưa trao','','',Utilities.getUuid(),'','',fmtT(new Date())+' '+u.ten+': thêm lịch sử quay thủ công']);
+  bumpPub();return{ok:1}
+ })
+};
+API.histXoa=function(d){
+ mgr(d);var X=shXoa(),n=X.getLastRow();if(n<2)return[];
+ var a=Math.max(2,n-499),v=X.getRange(a,1,n-a+1,15).getValues();
+ return v.map(function(r){return{tx:fmtT(r[0]),nx:r[1],ly:r[2],t:String(r[3]),ch:r[4],ten:r[5],sdt:String(r[6]),hd:String(r[7]),qua:r[9],tt:r[10],ng:r[11],sua:r[14]}}).reverse()
+};
+API.pub=(function(f){return function(d){var r=f(d);r.ghiNgay=56;return r}})(API.pub);
