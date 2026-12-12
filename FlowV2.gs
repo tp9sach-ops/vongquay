@@ -113,8 +113,8 @@ var histTruocV55=API.hist;
 API.hist=function(d){
  var out=histTruocV55(d),K=sh(S.K),n=K.getLastRow();
  if(!out.length||K.getMaxColumns()<14)return out;
- var logs=K.getRange(1,14,n,1).getValues();
- out.forEach(function(o){var x=logs[o.r-1]&&logs[o.r-1][0];if(x)o.sua=String(x)});
+ var w=K.getMaxColumns()>=15?2:1,logs=K.getRange(1,14,n,w).getValues();
+ out.forEach(function(o){var l=logs[o.r-1]||[];if(l[0])o.sua=String(l[0]);if(w>1&&l[1])o.gc=String(l[1])});
  return out
 };
 
@@ -125,7 +125,7 @@ function matKhauXoa(){var f=rowsR(S.H).filter(function(r){return r.Khoa==='MatKh
 function kiemMk(d){if(String(d.pw||'')!==matKhauXoa())throw new Error('Sai mật khẩu')}
 function shXoa(){
  var ss=SpreadsheetApp.getActive(),s=ss.getSheetByName('LuotDaXoa');
- if(!s){s=ss.insertSheet('LuotDaXoa');s.appendRow(['ThoiGianXoa','NguoiXoa','LyDo','ThoiGian','CuaHang','Ten','SDT','SoHoaDon','SoTien','Qua','TrangThai','NguoiXacNhan','ThoiGianXacNhan','Token','SuaHoaDon'])}
+ if(!s){s=ss.insertSheet('LuotDaXoa');s.appendRow(['ThoiGianXoa','NguoiXoa','LyDo','ThoiGian','CuaHang','Ten','SDT','SoHoaDon','SoTien','Qua','TrangThai','NguoiXacNhan','ThoiGianXacNhan','Token','SuaHoaDon','GhiChu'])}
  return s
 }
 function fmtT(x){try{return Utilities.formatDate(new Date(x),TZ,'dd/MM/yyyy HH:mm')}catch(e){return String(x||'')}}
@@ -134,17 +134,20 @@ API.xoaLuot=function(d){
  return L(function(){
   var K=sh(S.K),n=K.getLastRow(),r=Number(d.r);
   if(!(r>1&&r<=n))throw new Error('Không tìm thấy dòng đua, bấm Làm mới rồi thử lại');
-  var v=K.getRange(r,1,1,14).getValues()[0];
+  var v=K.getRange(r,1,1,15).getValues()[0];
   if(String(v[4]).trim().toUpperCase()!==String(d.hd||'').trim().toUpperCase()||String(v[6])!==String(d.qua))throw new Error('Lượt này vừa thay đổi, bấm Làm mới rồi thử lại');
   var X=shXoa();
-  X.appendRow([new Date(),u.ten,String(d.ly||'').trim().slice(0,200),fmtT(v[0]),v[1],v[2],String(v[3]),String(v[4]),v[5],v[6],v[7],v[8],v[9]?fmtT(v[9]):'',v[10],v[13]]);
+  X.appendRow([new Date(),u.ten,String(d.ly||'').trim().slice(0,200),fmtT(v[0]),v[1],v[2],String(v[3]),String(v[4]),v[5],v[6],v[7],v[8],v[9]?fmtT(v[9]):'',v[10],v[13],v[14]]);
   K.deleteRow(r);
   bumpPub();return{ok:1}
  })
 };
 API.themLuot=function(d){
  var u=mgr(d);kiemMk(d);
- var st=canon(d.store||''),hd=String(d.hd||'').trim().toUpperCase(),qua=String(d.qua||'').trim();
+ var st=canon(d.store||''),hd=String(d.hd||'').trim().toUpperCase(),qua=String(d.qua||'').trim(),gc=String(d.gc||'').trim().slice(0,300),ng=String(d.ngay||'').trim()||today();
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(ng))throw new Error('Ngày không hợp lệ');
+ if(ng>today())throw new Error('Không chọn ngày trong tương lai');
+ var tg=ng===today()?new Date():new Date(ng+'T12:00:00+07:00');
  if(!st)throw new Error('Vui lòng chọn cửa hàng');
  if(!qua)throw new Error('Vui lòng chọn quà');
  if(!hd)throw new Error('Vui lòng nhập mã hóa đơn');
@@ -156,16 +159,17 @@ API.themLuot=function(d){
   if(Number(p.SoLuong)<1)throw new Error('Kho quà này đã hết, hãy bổ sung số lượng trước');
   if(!isNv&&n>1&&K.getRange(2,5,n-1,1).getValues().some(function(x){return String(x[0]).trim().toUpperCase()===hd}))throw new Error('Số hóa đơn '+hd+' đã có ở lượt khác');
   if(K.getRange(1,11).getValue()==='')K.getRange(1,11).setValue('Token');
-  if(K.getMaxColumns()<14)K.insertColumnsAfter(K.getMaxColumns(),14-K.getMaxColumns());
+  if(K.getMaxColumns()<15)K.insertColumnsAfter(K.getMaxColumns(),15-K.getMaxColumns());
   if(K.getRange(1,14).getValue()==='')K.getRange(1,14).setValue('SuaHoaDon');
+  if(K.getRange(1,15).getValue()==='')K.getRange(1,15).setValue('GhiChu');
   K.getRange(n+1,3,1,3).setNumberFormat('@');
-  K.appendRow([new Date(),st,'Quản lý thêm tay','',hd,isNv?'NV':'',p.Ten,'Chưa trao','','',Utilities.getUuid(),'','',fmtT(new Date())+' '+u.ten+': thêm lịch sử quay thủ công']);
+  K.appendRow([tg,st,'Quản lý thêm tay','',hd,isNv?'NV':'',p.Ten,'Chưa trao','','',Utilities.getUuid(),'','',fmtT(new Date())+' '+u.ten+': thêm lịch sử quay thủ công',gc]);
   bumpPub();return{ok:1}
  })
 };
 API.histXoa=function(d){
  mgr(d);var X=shXoa(),n=X.getLastRow();if(n<2)return[];
- var a=Math.max(2,n-499),v=X.getRange(a,1,n-a+1,15).getValues();
- return v.map(function(r){return{tx:fmtT(r[0]),nx:r[1],ly:r[2],t:String(r[3]),ch:r[4],ten:r[5],sdt:String(r[6]),hd:String(r[7]),qua:r[9],tt:r[10],ng:r[11],sua:r[14]}}).reverse()
+ var a=Math.max(2,n-499),v=X.getRange(a,1,n-a+1,16).getValues();
+ return v.map(function(r){return{tx:fmtT(r[0]),nx:r[1],ly:r[2],t:String(r[3]),ch:r[4],ten:r[5],sdt:String(r[6]),hd:String(r[7]),qua:r[9],tt:r[10],ng:r[11],sua:r[14],gc:String(r[15]||'')}}).reverse()
 };
-API.pub=(function(f){return function(d){var r=f(d);r.ghiNgay=56;return r}})(API.pub);
+API.pub=(function(f){return function(d){var r=f(d);r.ghiNgay=57;return r}})(API.pub);
